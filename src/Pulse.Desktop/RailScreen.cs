@@ -11,6 +11,17 @@ internal static class RailScreen
     [DllImport("user32.dll")]private static extern bool SetWindowPos(IntPtr window,IntPtr after,int x,int y,int width,int height,uint flags);
     [DllImport("user32.dll")]private static extern IntPtr MonitorFromPoint(NativePoint point,uint flags);
     [DllImport("shcore.dll")]private static extern int GetDpiForMonitor(IntPtr monitor,int type,out uint x,out uint y);
+    [DllImport("user32.dll",EntryPoint="GetWindowLongW")]
+    private static extern int GetWindowLong(IntPtr window,int index);
+
+    internal static void RestoreTopmost(IntPtr handle)
+    {
+        const int GwlExStyle=-20, WsExTopmost=0x0008;
+        const uint NoSize=1, NoMove=2, NoActivate=0x10, NoOwnerZOrder=0x200;
+        if(handle==IntPtr.Zero||(GetWindowLong(handle,GwlExStyle)&WsExTopmost)!=0)return;
+        SetWindowPos(handle,new IntPtr(-1),0,0,0,0,NoSize|NoMove|NoActivate|NoOwnerZOrder);
+    }
+
     public static Rect Bounds(Window window)
     {
         if(GetWindowRect(new WindowInteropHelper(window).Handle,out var rect))return new Rect(rect.Left,rect.Top,rect.Right-rect.Left,rect.Bottom-rect.Top);

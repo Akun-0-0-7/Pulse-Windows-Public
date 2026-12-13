@@ -40,9 +40,15 @@ public static class WindowsServices
         if(enabled) run.SetValue("PulseWindows",$"\"{Environment.ProcessPath}\""); else run.DeleteValue("PulseWindows",false);
     }
     public static void Open(string path) { try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path) {UseShellExecute=true}); } catch(System.ComponentModel.Win32Exception) {MessageBox.Show("无法打开此地址。","Pulse");} }
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmGetWindowAttribute(IntPtr hwnd,int attribute,out RectNative rect,int size);
     public static bool IsFullscreen(System.Windows.Forms.Screen screen)
     {
-        var window=GetForegroundWindow(); if(window==IntPtr.Zero||!GetWindowRect(window,out var r)) return false;
+        var window=GetForegroundWindow(); if(window==IntPtr.Zero)return false;
+        // GetWindowRect includes invisible resize borders on maximized windows.
+        const int ExtendedFrameBounds=9;
+        if(DwmGetWindowAttribute(window,ExtendedFrameBounds,out var r,Marshal.SizeOf<RectNative>())!=0
+            &&!GetWindowRect(window,out r))return false;
         var name=new StringBuilder(256);GetClassName(window,name,name.Capacity);
         return FullscreenDetection.IsFullscreen(System.Drawing.Rectangle.FromLTRB(r.Left,r.Top,r.Right,r.Bottom),screen.Bounds,name.ToString(),window==GetShellWindow()||window==GetDesktopWindow());
     }
