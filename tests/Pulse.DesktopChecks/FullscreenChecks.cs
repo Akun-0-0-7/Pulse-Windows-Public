@@ -4,8 +4,30 @@ using Pulse.Desktop;
 
 internal static class FullscreenChecks
 {
+    [System.Runtime.InteropServices.DllImport("user32.dll",EntryPoint="GetWindowLongW")]
+    private static extern int Style(IntPtr window,int index);
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern IntPtr GetForegroundWindow();
+    private static void CheckTopmost()
+    {
+        var probe=new System.Windows.Window{ShowActivated=false,ShowInTaskbar=false,Width=60,Height=60,Left=-30000,Top=-30000};
+        try
+        {
+            probe.Show();
+            var handle=new System.Windows.Interop.WindowInteropHelper(probe).Handle;
+            var restore=typeof(RailWindow).Assembly.GetType("Pulse.Desktop.RailScreen",true)!
+                .GetMethod("RestoreTopmost",System.Reflection.BindingFlags.Static|System.Reflection.BindingFlags.NonPublic)!;
+            if((Style(handle,-20)&8)!=0)throw new Exception("Probe already topmost");
+            var before=GetForegroundWindow();
+            for(int i=0;i<2;i++)restore.Invoke(null,new object[]{handle});
+            if((Style(handle,-20)&8)==0||GetForegroundWindow()!=before)throw new Exception("Topmost recovery failed or changed focus");
+            Console.WriteLine("PASS: topmost restored without foreground activation.");
+        }
+        finally {probe.Close();}
+    }
     public static void Run()
     {
+        CheckTopmost();
         var display=new Rectangle(-1920,0,1920,1080);
         foreach(var shellClass in new[]{"Progman","WorkerW","Shell_TrayWnd","Shell_SecondaryTrayWnd"})
             Expect(false,display,display,shellClass,false,"Desktop and taskbar surfaces must not hide the rail");
