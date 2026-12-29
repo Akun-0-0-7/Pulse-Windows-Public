@@ -4,7 +4,9 @@
 
 在 Windows 桌面浮动栏和系统托盘查看 AI 服务额度。基于 [qunqin24/Pulse](https://github.com/qunqin24/Pulse) 移植，支持 Windows 11、Windows 10 企业版长期服务版（LTSC）21H2 的 64 位 Intel/AMD 电脑。
 
-当前公开版本：[**0.1.10**](https://github.com/Akun-0-0-7/Pulse-Windows-Public/releases/tag/v0.1.10)。
+当前公开版本：[**0.1.11**](https://github.com/Akun-0-0-7/Pulse-Windows-Public/releases/tag/v0.1.11)。
+
+0.1.11 改用流式读写缓存，浮动栏、设置页和每月回顾共用同一份用量报告。关闭本机消耗统计后，程序会释放报告引用，保留磁盘记录。
 
 0.1.10 修复浮动栏丢失置顶后无法自动恢复的问题，并减少最大化窗口被误判为全屏的情况。保留全屏隐藏设置。
 
@@ -13,7 +15,7 @@
 ## 下载与使用
 
 1. 打开 [版本下载页](https://github.com/Akun-0-0-7/Pulse-Windows-Public/releases/latest)。
-2. 下载 `Pulse-Windows-Public-0.1.10-win-x64.zip`，完整解压。
+2. 下载 `Pulse-Windows-Public-0.1.11-win-x64.zip`，完整解压。
 3. 双击 `Pulse.exe`，或运行 `安装到当前用户.cmd` 创建开始菜单入口。
 4. 在欢迎页选择需要监控的服务，点击“开始监控”，再使用自己的账号登录。
 
@@ -31,6 +33,6 @@
 - [程序文件职责](Docs/file-guide.zh-CN.md)：源码各部分的用途。
 - [功能对应关系](Docs/parity.md)与[验证记录](Docs/verification.md)。
 
-`win-x64.zip` 是可直接运行的程序；`Pulse-Windows-Public-0.1.10-source.zip` 是对应版本的源码和文档。附带的 `.sha256` 文件保存 SHA-256 校验值，SHA-256 是用于核对文件完整性的摘要算法。
+`win-x64.zip` 是可直接运行的程序；`Pulse-Windows-Public-0.1.11-source.zip` 是对应版本的源码和文档。附带的 `.sha256` 文件保存 SHA-256 校验值，SHA-256 是用于核对文件完整性的摘要算法。
 
 源码使用 [Apache-2.0](LICENSE) 许可，原作者及第三方组件说明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。

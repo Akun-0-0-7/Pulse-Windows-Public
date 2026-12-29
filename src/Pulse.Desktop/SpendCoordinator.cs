@@ -15,7 +15,10 @@ public sealed partial class PulseApp
             else {using var http=UsageEngine.CreateHttp(config);var prices=await PricingCatalog.LoadAsync(Storage,http,token);await PricingCatalog.ExchangeAsync(config,Storage,http,token);report=await new SpendService(prices,Storage).ScanAsync(config,LocalPaths.Home,token);}
             token.ThrowIfCancellationRequested();
             if(!Engine.Config.SpendEnabled||sourceSettings!=JsonSerializer.Serialize(new{Engine.Config.EnabledSpendSources,Engine.Config.SpendPaths,Engine.Config.CodexSpendHome}))return null;
-            Storage.Save("spend-cache.json",report);settings?.ApplySpendReport(report);Rail?.Render();return report;
+            Storage.Save("spend-cache.json",report);
+            localSpend=report;
+            spendFileTime=File.GetLastWriteTimeUtc(Path.Combine(Storage.Root,"spend-cache.json"));
+            settings?.ApplySpendReport(report);Rail?.Render();return report;
         }finally{spendGate.Release();}
     }
 }

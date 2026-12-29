@@ -11,7 +11,8 @@ public sealed partial class SettingsWindow
     private string? spendModel;
     private string reportPeriod="month";
     private DateTime reportDate=DateTime.Today;
-    public void ApplySpendReport(SpendReport report){spendReport=report;if(current is "spend" or "reports"&&Keyboard.FocusedElement is not TextBox)Navigate(current);else UpdateReadings();}
+    internal void ClearSpendReport()=>spendReport=null;
+    public void ApplySpendReport(SpendReport report){spendReport=app.Engine.Config.SpendEnabled?report:null;if(current is "spend" or "reports"&&Keyboard.FocusedElement is not TextBox)Navigate(current);else UpdateReadings();}
     private void Spend()
     {
         Header("Token 消耗","Token 是模型处理文本的计数单位。金额使用公开 API 价格估算，与订阅费用分开。来源不提供的计数和价格显示为“—”。");
@@ -20,7 +21,8 @@ public sealed partial class SettingsWindow
         var begin=new DatePicker {SelectedDate=start,Width=150,Margin=new Thickness(0,0,12,12)};var finish=new DatePicker {SelectedDate=end,Width=150,Margin=new Thickness(0,0,12,12)};begin.SelectedDateChanged+=(_,_)=>{start=begin.SelectedDate??start;};finish.SelectedDateChanged+=(_,_)=>{end=finish.SelectedDate??end;};page.Children.Add(Ui.Row(begin,finish,Ui.Button("应用范围",()=>Navigate("spend"))));
         page.Children.Add(Ui.Row(Ui.Button("重新扫描",()=>_=ScanSpend(),true),Ui.Button("取消扫描",()=>scanning?.Cancel()),Ui.Button("导出明细 CSV",ExportSpend)));
         SpendSourceSettings(config);
-        spendReport??=app.Storage.Load<SpendReport>("spend-cache.json");if(!config.SpendEnabled){page.Children.Add(Ui.Label("开启后才会扫描各客户端的本机记录。",13,Ui.Muted));return;}
+        if(!config.SpendEnabled){spendReport=null;page.Children.Add(Ui.Label("开启后才会扫描各客户端的本机记录。",13,Ui.Muted));return;}
+        spendReport=app.LocalSpend;
         if(spendReport is null){page.Children.Add(Ui.Label("点击“重新扫描”读取记录。",13,Ui.Muted));return;}
         var report=spendReport.InRange(new DateTimeOffset(start),new DateTimeOffset(end.AddDays(1)));var summary=new StackPanel();summary.Children.Add(Ui.Label(Ui.Compact(report.TotalTokens)+" Token",30,Ui.Accent));summary.Children.Add(Ui.Label("费用估算："+SpendPresentation.Money(report.EstimatedCost,config,SpendPresentation.Rate(config,app.Storage))));if(report.ReportedCost is {} reported)summary.Children.Add(Ui.Label($"来源报告的原始费用：{reported:0.##} USD",13,Ui.Muted));summary.Children.Add(Ui.Label($"{report.Records.Count:N0} 条记录 · 未取得价格的 Token：{Ui.Compact(report.UnpricedTokens)}",12,Ui.Muted));summary.Children.Add(Ui.Label($"部分计数记录：{report.Records.Count(r=>r.IsPartial)} · 会话累计记录：{report.Records.Count(r=>r.IsAggregate)}（累计记录不计入小时分布）",11,Ui.Muted));page.Children.Add(Ui.Box(summary));
         SectionChart("每日消耗",report.ByDay.OrderBy(p=>p.Key).Select(p=>(p.Key,p.Value.TotalTokens)));SectionChart("模型",report.ByModel.OrderByDescending(p=>p.Value.TotalTokens).Take(12).Select(p=>(p.Key,p.Value.TotalTokens)),true);SectionChart("客户端",report.ByAgent.OrderByDescending(p=>p.Value.TotalTokens).Select(p=>(p.Key,p.Value.TotalTokens)));
@@ -62,7 +64,7 @@ public sealed partial class SettingsWindow
     private async Task ScanSpend()
     {
         if(!app.Engine.Config.SpendEnabled)return;scanning?.Cancel();scanning=new();status.Text=Localization.Translate("正在扫描本机记录…");var token=scanning.Token;
-        try{var report=await app.ScanSpendAsync(token);if(report is not null)spendReport=report;}
+        try{var report=await app.ScanSpendAsync(token);if(report is not null)spendReport=app.Engine.Config.SpendEnabled?report:null;}
         catch(OperationCanceledException){status.Text="扫描已取消";}catch(Exception exception) when(exception is IOException or UnauthorizedAccessException){status.Text="部分记录无法读取，请检查目录权限。";}finally{UpdateStatus();}
     }
     private void ExportSpend()
@@ -75,7 +77,7 @@ public sealed partial class SettingsWindow
         Header("用量报告","日、周、月、年卡片使用同一份本机消耗记录。导出为 1080 × 1920 像素图片。选定日期对应所在日、周、月或年。");var period=Ui.Select(["day","week","month","year"],reportPeriod,value=>reportPeriod=value);page.Children.Add(Ui.Label("报告范围",13,Ui.Muted));page.Children.Add(period);page.Children.Add(Ui.Label("选择日期",13,Ui.Muted));var date=new DatePicker{SelectedDate=reportDate,Width=180,HorizontalAlignment=HorizontalAlignment.Left,Margin=new Thickness(0,0,0,12)};date.SelectedDateChanged+=(_,_)=>reportDate=date.SelectedDate??reportDate;page.Children.Add(date);AddCheck("隐藏项目名称",app.Engine.Config.HideProjectNames,value=>app.Engine.Config.HideProjectNames=value);
         AddField("每月订阅费用（美元；留空则不计算订阅价值）",app.Engine.Config.MonthlySubscriptionUsd?.ToString(System.Globalization.CultureInfo.InvariantCulture)??"",value=>app.Engine.Config.MonthlySubscriptionUsd=decimal.TryParse(value,System.Globalization.NumberStyles.Number,System.Globalization.CultureInfo.InvariantCulture,out var amount)&&amount>0?amount:null);
         AddCheck("每月回顾提醒",app.Engine.Config.RecapAlerts,value=>app.Engine.Config.RecapAlerts=value);
-        page.Children.Add(Ui.Button("生成报告卡片",()=>{if(!app.Engine.Config.SpendEnabled){MessageBox.Show("先在 Token 消耗页开启本机记录读取。","Pulse");return;}spendReport??=app.Storage.Load<SpendReport>("spend-cache.json");if(spendReport is null){_=ScanSpend();return;}new ReportWindow(app,spendReport,reportPeriod,new DateTimeOffset(reportDate)).Show();},true));page.Children.Add(Ui.Button("重新扫描记录",()=>_=ScanSpend()));
+        page.Children.Add(Ui.Button("生成报告卡片",()=>{if(!app.Engine.Config.SpendEnabled){MessageBox.Show("先在 Token 消耗页开启本机记录读取。","Pulse");return;}spendReport=app.LocalSpend;if(spendReport is null){_=ScanSpend();return;}new ReportWindow(app,spendReport,reportPeriod,new DateTimeOffset(reportDate)).Show();},true));page.Children.Add(Ui.Button("重新扫描记录",()=>_=ScanSpend()));
     }
     private void Status()
     {

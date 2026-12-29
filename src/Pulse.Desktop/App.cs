@@ -21,7 +21,28 @@ public sealed partial class PulseApp : Application
     public Dictionary<string,List<PromptCacheSession>> PromptCaches {get;private set;}=[];
     private DateTimeOffset lastPromptRead=DateTimeOffset.MinValue;
     private SpendReport? localSpend;private DateTime spendFileTime;
-    public SpendReport? LocalSpend {get{if(!Engine.Config.SpendEnabled)return null;var path=Path.Combine(Storage.Root,"spend-cache.json");var changed=File.Exists(path)?File.GetLastWriteTimeUtc(path):DateTime.MinValue;if(changed!=spendFileTime){spendFileTime=changed;localSpend=Storage.Load<SpendReport>("spend-cache.json");}return localSpend;}}
+    public SpendReport? LocalSpend
+    {
+        get
+        {
+            if(!Engine.Config.SpendEnabled){ClearSpendCache();return null;}
+            var path=Path.Combine(Storage.Root,"spend-cache.json");
+            var changed=File.Exists(path)?File.GetLastWriteTimeUtc(path):DateTime.MinValue;
+            if(changed!=spendFileTime)
+            {
+                localSpend=Storage.Load<SpendReport>("spend-cache.json");
+                // A temporary lock must not mark an unread report as current.
+                spendFileTime=localSpend is null?DateTime.MinValue:changed;
+            }
+            return localSpend;
+        }
+    }
+    private void ClearSpendCache()
+    {
+        localSpend=null;
+        spendFileTime=DateTime.MinValue;
+        settings?.ClearSpendReport();
+    }
     private bool readingActivity;
     private bool refreshingStaleReadings;
     private bool startingWindow;
@@ -98,16 +119,36 @@ public sealed partial class PulseApp : Application
     public void ShowDashboard() {ShowSettings("dashboard");}
     public void OpenAccountUri(string uri) {if(Uri.TryCreate(uri,UriKind.Absolute,out var parsed)&&parsed.Scheme=="pulse"&&parsed.Host=="account"&&parsed.AbsolutePath.Length<1024) ShowSettings("account:"+Uri.UnescapeDataString(parsed.AbsolutePath.Trim('/')));}
     public void TogglePanel() {Engine.Config.ShowPanel=!Engine.Config.ShowPanel; Save();}
-    public void Save() {var languageChanged=Localization.Language!=Engine.Config.Language;Localization.Language=Engine.Config.Language;Ui.ApplyTheme(Engine.Config);Engine.Save();ApplyPollingInterval(); Rail?.ApplySettings();settings?.UpdateShortcutStatus();if(languageChanged){settings?.RefreshPage();if(tray?.ContextMenuStrip is {} menu)foreach(System.Windows.Forms.ToolStripItem item in menu.Items)if(item.Tag is string text)item.Text=Localization.Translate(text);}}
+    public void Save() {if(!Engine.Config.SpendEnabled)ClearSpendCache();var languageChanged=Localization.Language!=Engine.Config.Language;Localization.Language=Engine.Config.Language;Ui.ApplyTheme(Engine.Config);Engine.Save();ApplyPollingInterval(); Rail?.ApplySettings();settings?.UpdateShortcutStatus();if(languageChanged){settings?.RefreshPage();if(tray?.ContextMenuStrip is {} menu)foreach(System.Windows.Forms.ToolStripItem item in menu.Items)if(item.Tag is string text)item.Text=Localization.Translate(text);}}
     public void SaveAppearance(){Ui.ApplyTheme(Engine.Config);Engine.Save();Rail?.Render();UpdateTray();}
     private void ApplyPollingInterval(){var interval=TimeSpan.FromMinutes(RefreshSchedule.Minutes(Engine.Config.RefreshMinutes,Activities.Values.Any(a=>a),settings?.IsVisible==true,WindowsServices.IdleTime()));if(refresh.Interval!=interval)refresh.Interval=interval;}
+    private bool TryMarkMonthlyRecap(DateTime today)
+    {
+        if(!Engine.Config.RecapAlerts||!Engine.Config.SpendEnabled||today.Day!=1)return false;
+        var previous=today.AddMonths(-1);
+        var period=previous.ToString("yyyy-MM");
+        var seen=Storage.Load<HashSet<string>>("recap-alert-memory.json")??[];
+        if(seen.Contains(period))return false;
+        // Reuse the scan result and compare local calendar months.
+        if(LocalSpend?.Records.Any(record=>{
+            var at=record.At.LocalDateTime;
+            return at.Year==previous.Year&&at.Month==previous.Month;
+        })!=true)return false;
+        seen.Add(period);
+        Storage.Save("recap-alert-memory.json",seen.TakeLast(120).ToHashSet());
+        return true;
+    }
     private async Task CheckBackground()
     {
         if(exiting||checkingBackground||DateTimeOffset.UtcNow-lastBackgroundCheck<TimeSpan.FromMinutes(5))return;checkingBackground=true;lastBackgroundCheck=DateTimeOffset.UtcNow;
         try {
             var config=Engine.Config;
             if(config.SpendEnabled)await ScanSpendAsync(Engine.LifetimeToken);
-            if(config.RecapAlerts&&config.SpendEnabled&&DateTime.Today.Day==1){var period=DateTime.Today.AddMonths(-1).ToString("yyyy-MM");var seen=Storage.Load<HashSet<string>>("recap-alert-memory.json")??[];var report=Storage.Load<SpendReport>("spend-cache.json");if(!seen.Contains(period)&&report?.Records.Any(r=>r.At.ToLocalTime().ToString("yyyy-MM")==period)==true){seen.Add(period);Storage.Save("recap-alert-memory.json",seen.TakeLast(120).ToHashSet());recapBalloon=true;tray?.ShowBalloonTip(8000,"Pulse",Localization.Translate("上个月的用量回顾已就绪，点击打开报告。"),System.Windows.Forms.ToolTipIcon.Info);}}
+            if(TryMarkMonthlyRecap(DateTime.Today))
+            {
+                recapBalloon=true;
+                tray?.ShowBalloonTip(8000,"Pulse",Localization.Translate("上个月的用量回顾已就绪，点击打开报告。"),System.Windows.Forms.ToolTipIcon.Info);
+            }
             if(!config.AlertsEnabled||!config.StatusAlerts)return;
             var providers=config.Accounts.Where(a=>a.Enabled).Select(a=>a.ProviderId).Distinct().Where(p=>StatusService.Pages.Any(s=>s.ProviderId==p)).ToArray();
             using var http=UsageEngine.CreateHttp(config);using var gate=new SemaphoreSlim(4);

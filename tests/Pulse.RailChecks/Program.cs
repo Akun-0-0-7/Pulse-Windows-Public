@@ -68,6 +68,7 @@ internal static partial class Program
         }
         if(args.Contains("--update-settings-only")){UpdateSettingsChecks(app);app.Shutdown();return 0;}
         if(args.Contains("--spend-home-only")){CodexSpendDirectoryChecks(app);app.Shutdown();return 0;}
+        if(args.Contains("--spend-memory-only")){SpendMemoryChecks(app);app.Shutdown();return 0;}
         if(args.Contains("--appearance-only")){AppearanceColorChecks(app);app.Shutdown();return 0;}
         if(args.Contains("--starter-only")){WindowStarterRecoveryChecks(app);app.Shutdown();return 0;}
         if(args.Contains("--visual-only")){PulseShapeChecks.Run();VisualParityChecks(app,output);return 0;}
@@ -119,6 +120,7 @@ internal static partial class Program
         ScrollbarContrastChecks(app);
         SettingsChromeChecks(app);
         CodexSpendDirectoryChecks(app);
+        SpendMemoryChecks(app);
         UpdateSettingsChecks(app);
         RailMotionMathChecks.Run();
         MotionChecks(app,output,args.Contains("--render"));
